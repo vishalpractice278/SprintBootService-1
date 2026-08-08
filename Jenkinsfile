@@ -103,7 +103,7 @@ pipeline {
                 ]) {
                     sh '''
                         echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
-                        docker push YOUR_DOCKERHUB_USERNAME/springboot-demo:${BUILD_NUMBER}
+                        docker push vishal278305/springboot-demo:${BUILD_NUMBER}
                         docker logout
                     '''
                 }
