@@ -88,7 +88,7 @@ pipeline {
 
         stage('Tag Image') {
             steps {
-                sh 'docker tag springboot-demo:${BUILD_NUMBER} DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER}'
+                sh 'docker tag springboot-demo:${BUILD_NUMBER} vishal278305/springboot-demo:${BUILD_NUMBER}'
             }
         }
 
