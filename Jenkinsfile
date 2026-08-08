@@ -80,9 +80,33 @@ pipeline {
             }
         }
 
-        stage('Verify Docker Image') {
+        // stage('Verify Docker Image') {
+        //     steps {
+        //         sh 'docker images springboot-demo'
+        //     }
+        // }
+
+        stage('Tag Image') {
             steps {
-                sh 'docker images springboot-demo'
+                sh 'docker tag springboot-demo:${BUILD_NUMBER} YOUR_DOCKERHUB_USERNAME/springboot-demo:${BUILD_NUMBER}'
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKER_USERNAME',
+                        passwordVariable: 'DOCKER_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+                        docker push YOUR_DOCKERHUB_USERNAME/springboot-demo:${BUILD_NUMBER}
+                        docker logout
+                    '''
+                }
             }
         }
     }
