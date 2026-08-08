@@ -138,7 +138,7 @@ pipeline {
                 ]) {
                     sh '''
                       # docker build -t $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER} .
-                        docker build --no-cache -t springboot-demo:${BUILD_NUMBER} .
+                        docker build --no-cache -t $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER} .
                     '''
                 }
             }
@@ -160,7 +160,7 @@ pipeline {
 
                         docker push $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER}
 
-                        docker logout
+                        # docker logout
                     '''
                 }
             }
