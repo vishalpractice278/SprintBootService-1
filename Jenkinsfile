@@ -56,6 +56,65 @@
 
 // }
 
+
+//practice::2
+// pipeline {
+
+//     agent any
+
+//     stages {
+
+//         stage('Checkout') {
+//             steps {
+//                 checkout scm
+//             }
+//         }
+
+//         stage('Check Docker') {
+//             steps {
+//                 sh 'docker --version'
+//             }
+//         }
+
+//         stage('Build Docker Image') {
+//             steps {
+//                 sh 'docker build -t springboot-demo:${BUILD_NUMBER} .'
+//             }
+//         }
+
+//         // stage('Verify Docker Image') {
+//         //     steps {
+//         //         sh 'docker images springboot-demo'
+//         //     }
+//         // }
+
+//         stage('Tag Image') {
+//             steps {
+//                 sh 'docker tag springboot-demo:${BUILD_NUMBER} vishal278305/springboot-demo:${BUILD_NUMBER}'
+//             }
+//         }
+
+//         stage('Push to Docker Hub') {
+//             steps {
+//                 withCredentials([
+//                     usernamePassword(
+//                         credentialsId: 'dockerhub',
+//                         usernameVariable: 'DOCKER_USERNAME',
+//                         passwordVariable: 'DOCKER_PASSWORD'
+//                     )
+//                 ]) {
+//                     sh '''
+//                         echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+//                         docker push vishal278305/springboot-demo:${BUILD_NUMBER}
+                        
+//                     '''
+//                 }
+//             }
+//         }
+//     }
+// }
+
+//practice::3
 pipeline {
 
     agent any
@@ -68,27 +127,20 @@ pipeline {
             }
         }
 
-        stage('Check Docker') {
-            steps {
-                sh 'docker --version'
-            }
-        }
-
         stage('Build Docker Image') {
             steps {
-                sh 'docker build -t springboot-demo:${BUILD_NUMBER} .'
-            }
-        }
-
-        // stage('Verify Docker Image') {
-        //     steps {
-        //         sh 'docker images springboot-demo'
-        //     }
-        // }
-
-        stage('Tag Image') {
-            steps {
-                sh 'docker tag springboot-demo:${BUILD_NUMBER} vishal278305/springboot-demo:${BUILD_NUMBER}'
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKER_USERNAME',
+                        passwordVariable: 'DOCKER_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        docker build \
+                        -t $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER} .
+                    '''
+                }
             }
         }
 
@@ -102,8 +154,12 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
-                        docker push vishal278305/springboot-demo:${BUILD_NUMBER}
+                        echo "$DOCKER_PASSWORD" | docker login \
+                            -u "$DOCKER_USERNAME" \
+                            --password-stdin
+
+                        docker push $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER}
+
                         docker logout
                     '''
                 }
