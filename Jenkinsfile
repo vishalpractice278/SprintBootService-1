@@ -137,8 +137,8 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        docker build \
-                        -t $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER} .
+                      # docker build -t $DOCKER_USERNAME/springboot-demo:${BUILD_NUMBER} .
+                        docker build --no-cache -t springboot-demo:${BUILD_NUMBER} .
                     '''
                 }
             }
