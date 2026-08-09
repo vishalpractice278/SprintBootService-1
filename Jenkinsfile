@@ -112,4 +112,6 @@ pipeline {
                   sh 'minikube service springboot-demo-service --url'
             }
         }
+
+    }
 }
