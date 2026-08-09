@@ -65,8 +65,8 @@ pipeline {
         stage('Checkout Kubernetes Manifests') {
             steps {
                 dir('k8s-manifests') {
-                    git branch: 'main',
-                        url: 'https://github.com/YOUR_USERNAME/k8s-manifests.git'
+                    git branch: 'master',
+                        url: 'https://github.com/vishalpractice278/k8s-manifests.git'
                 }
             }
         }
