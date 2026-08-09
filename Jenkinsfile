@@ -106,5 +106,10 @@ pipeline {
                 sh 'kubectl get svc'
             }
         }
-    }
+
+        stage('Get Application URL') {
+            steps {
+                  sh 'minikube service springboot-demo-service --url'
+            }
+        }
 }
