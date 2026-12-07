@@ -6,7 +6,7 @@ pipeline {
     environment {
         IMAGE_NAME = 'springboot-demo'
         GITOPS_REPO = 'https://github.com/vishalpractice278/k8s-manifests.git'
-        GITOPS_BRANCH = 'git-jenkins-argoCD-practice'
+        GITOPS_BRANCH = 'argoCD-practice-with-jenkins'
     }
 
     stages {
