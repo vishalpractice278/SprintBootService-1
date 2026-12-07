@@ -121,8 +121,8 @@ PY
                 echo "========== Git Difference =========="
                 git diff -- deployment.yaml
 
-                git config user.name "Jenkins"
-                git config user.email "jenkins@example.com"
+                git config user.name "vishalpractice278"
+                git config user.email "vishalnainav278@gmail.com"
 
                 git add deployment.yaml
 
