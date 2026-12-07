@@ -1,110 +1,38 @@
 
-pipeline {
+stage('Update GitOps Repository') {
+    steps {
+        dir('k8s-manifests') {
 
-    agent any
+            deleteDir()
 
-    environment {
-        IMAGE_NAME = 'springboot-demo'
-        GITOPS_REPO = 'https://github.com/vishalpractice278/k8s-manifests.git'
-        GITOPS_BRANCH = 'argoCD-practice-with-jenkins'
-    }
+            git branch: "${GITOPS_BRANCH}",
+                credentialsId: 'github-gitops',
+                url: "${GITOPS_REPO}"
 
-    stages {
+            sh '''
+                set -e
 
-        stage('Checkout Application') {
-            steps {
-                checkout scm
-            }
-        }
+                FILE="Deployment.yaml"
 
-        stage('Check Docker') {
-            steps {
-                sh 'docker --version'
-            }
-        }
+                echo "========== GitOps Repository =========="
+                git branch --show-current
+                git log -1 --oneline
 
-        stage('Build Docker Image') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    sh '''
-                        set -e
-
-                        docker build --no-cache \
-                            -t "$DOCKER_USERNAME/$IMAGE_NAME:$BUILD_NUMBER" .
-                    '''
+                test -f "$FILE" || {
+                    echo "ERROR: $FILE not found"
+                    exit 1
                 }
-            }
-        }
 
-        stage('Push Docker Image') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    sh '''
-                        set -e
+                echo "========== Original Image =========="
+                grep 'image:' "$FILE"
 
-                        echo "$DOCKER_PASSWORD" | docker login \
-                            -u "$DOCKER_USERNAME" \
-                            --password-stdin
-
-                        docker push "$DOCKER_USERNAME/$IMAGE_NAME:$BUILD_NUMBER"
-
-                        docker logout
-                    '''
-                }
-            }
-        }
-
-        stage('Update GitOps Repository') {
-            steps {
-                dir('k8s-manifests') {
-
-                    deleteDir()
-
-                    git branch: "${GITOPS_BRANCH}",
-                        credentialsId: 'github-gitops',
-                        url: "${GITOPS_REPO}"
-
-                    withCredentials([
-                        usernamePassword(
-                            credentialsId: 'dockerhub',
-                            usernameVariable: 'DOCKER_USERNAME',
-                            passwordVariable: 'DOCKER_PASSWORD'
-                        )
-                    ]) {
-                        sh '''
-                            set -e
-
-                            echo "========== GitOps Repository =========="
-                            git branch --show-current
-                            git log -1 --oneline
-
-                            test -f Deployment.yaml || {
-                                echo "ERROR: Deployment.yaml not found in repository root"
-                                exit 1
-                            }
-
-                            echo "========== Original Image =========="
-                            grep 'image:' Deployment.yaml
-
-                            python3 - <<'PY'
+                python3 - <<'PY'
 import os
 import re
 
 tag = os.environ['BUILD_NUMBER']
-image_name = os.environ['DOCKER_USERNAME'] + '/springboot-demo'
-path = 'Deployments.yaml'
+image_name = 'vishal278305/springboot-demo'
+path = 'Deployment.yaml'
 
 with open(path, 'r') as file:
     content = file.read()
@@ -133,78 +61,45 @@ with open(path, 'w') as file:
 print(f"Updated image tag to: {tag}")
 PY
 
-                            echo "========== Updated Image =========="
-                            grep 'image:' Deployment.yaml
+                echo "========== Updated Image =========="
+                grep 'image:' "$FILE"
 
-                            echo "========== Git Index Diagnostics =========="
-                            git ls-files -v -- Deployment.yaml || true
-                            git check-ignore -v -- Deployment.yaml || true
+                git config user.name "vishalpractice278"
+                git config user.email "vishalnainav278@gmail.com"
 
-                            # Clear unusual Git index flags if present
-                            git update-index --no-assume-unchanged -- Deployment.yaml || true
-                            git update-index --no-skip-worktree -- Deployment.yaml || true
+                git add -f -- "$FILE"
 
-                            git config user.name "vishalpractice278"
-                            git config user.email "vishalnainav278@gmail.com"
+                echo "========== Staged Difference =========="
+                git diff --cached -- "$FILE"
 
-                            # Force stage the manifest
-                            git add -f -- Deployment.yaml
+                if ! git diff --cached --quiet; then
+                    git commit -m "Update Spring Boot image to ${BUILD_NUMBER}"
+                else
+                    echo "No changes to commit."
+                fi
 
-                            echo "========== Staged Difference =========="
-                            git diff --cached -- Deployment.yaml
+                echo "========== Local Git Status =========="
+                git status --short
+                git log -1 --oneline
+            '''
 
-                            if git diff --cached --quiet; then
-                                echo "No changes to commit."
-                            else
-                                git commit -m "Update Spring Boot image to ${BUILD_NUMBER}"
-                            fi
+            withCredentials([
+                gitUsernamePassword(
+                    credentialsId: 'github-gitops',
+                    gitToolName: 'Default'
+                )
+            ]) {
+                sh '''
+                    set -e
 
-                            echo "========== Local Commit =========="
-                            git log -1 --oneline
-                            git status --short
-                        '''
-                    }
+                    echo "========== Push GitOps Changes =========="
+                    git push origin HEAD:$GITOPS_BRANCH
 
-                    withCredentials([
-                        gitUsernamePassword(
-                            credentialsId: 'github-gitops',
-                            gitToolName: 'Default'
-                        )
-                    ]) {
-                        sh '''
-                            set -e
+                    echo "========== Verify Remote GitHub =========="
+                    git fetch origin $GITOPS_BRANCH
 
-                            echo "========== Push GitOps Changes =========="
-                            git push origin HEAD:$GITOPS_BRANCH
-
-                            echo "========== Verify Remote GitHub Branch =========="
-                            git fetch origin $GITOPS_BRANCH
-
-                            git show origin/$GITOPS_BRANCH:Deployment.yaml | grep 'image:'
-                        '''
-                    }
-                }
-            }
-        }
-
-        stage('Verify GitOps Update') {
-            steps {
-                dir('k8s-manifests') {
-                    sh '''
-                        set -e
-
-                        echo "========== Latest Local Commit =========="
-                        git log -1 --oneline
-
-                        echo "========== Remote GitOps Image =========="
-                        git fetch origin $GITOPS_BRANCH
-
-                        git show origin/$GITOPS_BRANCH:Deployment.yaml | grep 'image:'
-
-                        echo "========== Final Verification =========="
-                        git status --short
-                    '''
-                }
+                    git show origin/$GITOPS_BRANCH:Deployment.yaml | grep 'image:'
+                '''
             }
         }
     }
