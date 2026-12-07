@@ -33,8 +33,10 @@ pipeline {
                     )
                 ]) {
                     sh '''
+                        set -e
+
                         docker build --no-cache \
-                        -t $DOCKER_USERNAME/$IMAGE_NAME:${BUILD_NUMBER} .
+                            -t "$DOCKER_USERNAME/$IMAGE_NAME:$BUILD_NUMBER" .
                     '''
                 }
             }
@@ -50,11 +52,13 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        echo "$DOCKER_PASSWORD" | docker login \
-                        -u "$DOCKER_USERNAME" \
-                        --password-stdin
+                        set -e
 
-                        docker push $DOCKER_USERNAME/$IMAGE_NAME:${BUILD_NUMBER}
+                        echo "$DOCKER_PASSWORD" | docker login \
+                            -u "$DOCKER_USERNAME" \
+                            --password-stdin
+
+                        docker push "$DOCKER_USERNAME/$IMAGE_NAME:$BUILD_NUMBER"
 
                         docker logout
                     '''
@@ -62,40 +66,54 @@ pipeline {
             }
         }
 
-       
-stage('Update GitOps Repository') {
-    steps {
-        dir('k8s-manifests') {
+        stage('Update GitOps Repository') {
+            steps {
+                dir('k8s-manifests') {
 
-            deleteDir()
+                    deleteDir()
 
-            git branch: "${GITOPS_BRANCH}",
-                credentialsId: 'github-gitops',
-                url: "${GITOPS_REPO}"
+                    git branch: "${GITOPS_BRANCH}",
+                        credentialsId: 'github-gitops',
+                        url: "${GITOPS_REPO}"
 
-            sh '''
-                set -e
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'dockerhub',
+                            usernameVariable: 'DOCKER_USERNAME',
+                            passwordVariable: 'DOCKER_PASSWORD'
+                        )
+                    ]) {
+                        sh '''
+                            set -e
 
-                echo "========== GitOps Repository =========="
-                git branch --show-current
-                git log -1 --oneline
+                            echo "========== GitOps Repository =========="
+                            git branch --show-current
+                            git log -1 --oneline
 
-                echo "========== Original Image =========="
-                grep 'image:' deployment.yaml
+                            test -f deployment.yaml || {
+                                echo "ERROR: deployment.yaml not found in repository root"
+                                exit 1
+                            }
 
-                python3 - <<'PY'
+                            echo "========== Original Image =========="
+                            grep 'image:' deployment.yaml
+
+                            python3 - <<'PY'
 import os
 import re
 
 tag = os.environ['BUILD_NUMBER']
-image_name = 'vishal278305/springboot-demo'
-
+image_name = os.environ['DOCKER_USERNAME'] + '/springboot-demo'
 path = 'deployment.yaml'
 
 with open(path, 'r') as file:
     content = file.read()
 
-pattern = r'(^[ \\t]*image:[ \\t]*)' + re.escape(image_name) + r':[A-Za-z0-9_.-]+'
+pattern = (
+    r'(^[ \\t]*image:[ \\t]*)'
+    + re.escape(image_name)
+    + r':[A-Za-z0-9_.-]+'
+)
 
 updated, count = re.subn(
     pattern,
@@ -106,7 +124,7 @@ updated, count = re.subn(
 
 if count != 1:
     raise SystemExit(
-        f"Expected exactly one matching image line, found {count}. Check deployment.yaml."
+        f"Expected exactly one matching image line, found {count}"
     )
 
 with open(path, 'w') as file:
@@ -115,53 +133,79 @@ with open(path, 'w') as file:
 print(f"Updated image tag to: {tag}")
 PY
 
-                echo "========== Updated Image =========="
-                grep 'image:' deployment.yaml
+                            echo "========== Updated Image =========="
+                            grep 'image:' deployment.yaml
 
-                echo "========== Git Difference =========="
-                git diff -- deployment.yaml
+                            echo "========== Git Index Diagnostics =========="
+                            git ls-files -v -- deployment.yaml || true
+                            git check-ignore -v -- deployment.yaml || true
 
-                git config user.name "vishalpractice278"
-                git config user.email "vishalnainav278@gmail.com"
+                            # Clear unusual Git index flags if present
+                            git update-index --no-assume-unchanged -- deployment.yaml || true
+                            git update-index --no-skip-worktree -- deployment.yaml || true
 
-                git add deployment.yaml
+                            git config user.name "vishalpractice278"
+                            git config user.email "vishalnainav278@gmail.com"
 
-                if ! git diff --cached --quiet; then
-                    git commit -m "Update Spring Boot image to ${BUILD_NUMBER}"
-                else
-                    echo "No changes to commit. Manifest already has this image tag."
-                fi
-            '''
+                            # Force stage the manifest
+                            git add -f -- deployment.yaml
 
-            withCredentials([
-                gitUsernamePassword(
-                    credentialsId: 'github-gitops',
-                    gitToolName: 'Default'
-                )
-            ]) {
-                sh '''
-                    set -e
-                    git push origin HEAD:${GITOPS_BRANCH}
-                '''
+                            echo "========== Staged Difference =========="
+                            git diff --cached -- deployment.yaml
+
+                            if git diff --cached --quiet; then
+                                echo "No changes to commit."
+                            else
+                                git commit -m "Update Spring Boot image to ${BUILD_NUMBER}"
+                            fi
+
+                            echo "========== Local Commit =========="
+                            git log -1 --oneline
+                            git status --short
+                        '''
+                    }
+
+                    withCredentials([
+                        gitUsernamePassword(
+                            credentialsId: 'github-gitops',
+                            gitToolName: 'Default'
+                        )
+                    ]) {
+                        sh '''
+                            set -e
+
+                            echo "========== Push GitOps Changes =========="
+                            git push origin HEAD:$GITOPS_BRANCH
+
+                            echo "========== Verify Remote GitHub Branch =========="
+                            git fetch origin $GITOPS_BRANCH
+
+                            git show origin/$GITOPS_BRANCH:deployment.yaml | grep 'image:'
+                        '''
+                    }
+                }
             }
         }
-    }
-}
 
         stage('Verify GitOps Update') {
             steps {
                 dir('k8s-manifests') {
                     sh '''
-                        echo "Latest GitOps commit:"
+                        set -e
+
+                        echo "========== Latest Local Commit =========="
                         git log -1 --oneline
 
-                        echo "Deployment image in Git:"
-                        grep 'image:' deployment.yaml
+                        echo "========== Remote GitOps Image =========="
+                        git fetch origin $GITOPS_BRANCH
+
+                        git show origin/$GITOPS_BRANCH:deployment.yaml | grep 'image:'
+
+                        echo "========== Final Verification =========="
+                        git status --short
                     '''
                 }
             }
         }
-
     }
-
 }
