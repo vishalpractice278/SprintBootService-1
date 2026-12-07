@@ -90,13 +90,13 @@ pipeline {
                             git branch --show-current
                             git log -1 --oneline
 
-                            test -f deployment.yaml || {
-                                echo "ERROR: deployment.yaml not found in repository root"
+                            test -f Deployment.yaml || {
+                                echo "ERROR: Deployment.yaml not found in repository root"
                                 exit 1
                             }
 
                             echo "========== Original Image =========="
-                            grep 'image:' deployment.yaml
+                            grep 'image:' Deployment.yaml
 
                             python3 - <<'PY'
 import os
@@ -104,7 +104,7 @@ import re
 
 tag = os.environ['BUILD_NUMBER']
 image_name = os.environ['DOCKER_USERNAME'] + '/springboot-demo'
-path = 'deployment.yaml'
+path = 'Deployments.yaml'
 
 with open(path, 'r') as file:
     content = file.read()
@@ -134,24 +134,24 @@ print(f"Updated image tag to: {tag}")
 PY
 
                             echo "========== Updated Image =========="
-                            grep 'image:' deployment.yaml
+                            grep 'image:' Deployment.yaml
 
                             echo "========== Git Index Diagnostics =========="
-                            git ls-files -v -- deployment.yaml || true
-                            git check-ignore -v -- deployment.yaml || true
+                            git ls-files -v -- Deployment.yaml || true
+                            git check-ignore -v -- Deployment.yaml || true
 
                             # Clear unusual Git index flags if present
-                            git update-index --no-assume-unchanged -- deployment.yaml || true
-                            git update-index --no-skip-worktree -- deployment.yaml || true
+                            git update-index --no-assume-unchanged -- Deployment.yaml || true
+                            git update-index --no-skip-worktree -- Deployment.yaml || true
 
                             git config user.name "vishalpractice278"
                             git config user.email "vishalnainav278@gmail.com"
 
                             # Force stage the manifest
-                            git add -f -- deployment.yaml
+                            git add -f -- Deployment.yaml
 
                             echo "========== Staged Difference =========="
-                            git diff --cached -- deployment.yaml
+                            git diff --cached -- Deployment.yaml
 
                             if git diff --cached --quiet; then
                                 echo "No changes to commit."
@@ -180,7 +180,7 @@ PY
                             echo "========== Verify Remote GitHub Branch =========="
                             git fetch origin $GITOPS_BRANCH
 
-                            git show origin/$GITOPS_BRANCH:deployment.yaml | grep 'image:'
+                            git show origin/$GITOPS_BRANCH:Deployment.yaml | grep 'image:'
                         '''
                     }
                 }
@@ -199,7 +199,7 @@ PY
                         echo "========== Remote GitOps Image =========="
                         git fetch origin $GITOPS_BRANCH
 
-                        git show origin/$GITOPS_BRANCH:deployment.yaml | grep 'image:'
+                        git show origin/$GITOPS_BRANCH:Deployment.yaml | grep 'image:'
 
                         echo "========== Final Verification =========="
                         git status --short
