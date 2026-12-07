@@ -62,53 +62,91 @@ pipeline {
             }
         }
 
-        stage('Update GitOps Repository') {
-            steps {
-                dir('k8s-manifests') {
+       
+stage('Update GitOps Repository') {
+    steps {
+        dir('k8s-manifests') {
 
-                    deleteDir()
+            deleteDir()
 
-                    git branch: "${GITOPS_BRANCH}",
-                        credentialsId: 'github-gitops',
-                        url: "${GITOPS_REPO}"
+            git branch: "${GITOPS_BRANCH}",
+                credentialsId: 'github-gitops',
+                url: "${GITOPS_REPO}"
 
-                    sh '''
-                        set -e
+            sh '''
+                set -e
 
-                        echo "Updating Kubernetes manifest..."
+                echo "========== GitOps Repository =========="
+                git branch --show-current
+                git log -1 --oneline
 
-                        sed -i.bak -E \
-                        "s|(image:[[:space:]]*vishal278305/springboot-demo:).*|\\1${BUILD_NUMBER}|" \
-                        deployment.yaml
+                echo "========== Original Image =========="
+                grep 'image:' deployment.yaml
 
-                        rm -f deployment.yaml.bak
+                python3 - <<'PY'
+import os
+import re
 
-                        echo "Updated image:"
-                        grep 'image:' deployment.yaml
+tag = os.environ['BUILD_NUMBER']
+image_name = 'vishal278305/springboot-demo'
 
-                        git config user.name "vishalpractice278"
-                        git config user.email "vishalnainav278@gmail.com"
+path = 'deployment.yaml'
 
-                        git add deployment.yaml
+with open(path, 'r') as file:
+    content = file.read()
 
-                        if ! git diff --cached --quiet; then
-                            git commit -m "Update Spring Boot image to ${BUILD_NUMBER}"
-                        else
-                            echo "No manifest changes detected"
-                        fi
-                    '''
+pattern = r'(^[ \\t]*image:[ \\t]*)' + re.escape(image_name) + r':[A-Za-z0-9_.-]+'
 
-                    withCredentials([
-                        gitUsernamePassword(
-                            credentialsId: 'github-gitops',
-                            gitToolName: 'Default'
-                        )
-                    ]) {
-                        sh 'git push origin HEAD:${GITOPS_BRANCH}'
-                    }
-                }
+updated, count = re.subn(
+    pattern,
+    lambda match: match.group(1) + image_name + ':' + tag,
+    content,
+    flags=re.MULTILINE
+)
+
+if count != 1:
+    raise SystemExit(
+        f"Expected exactly one matching image line, found {count}. Check deployment.yaml."
+    )
+
+with open(path, 'w') as file:
+    file.write(updated)
+
+print(f"Updated image tag to: {tag}")
+PY
+
+                echo "========== Updated Image =========="
+                grep 'image:' deployment.yaml
+
+                echo "========== Git Difference =========="
+                git diff -- deployment.yaml
+
+                git config user.name "Jenkins"
+                git config user.email "jenkins@example.com"
+
+                git add deployment.yaml
+
+                if ! git diff --cached --quiet; then
+                    git commit -m "Update Spring Boot image to ${BUILD_NUMBER}"
+                else
+                    echo "No changes to commit. Manifest already has this image tag."
+                fi
+            '''
+
+            withCredentials([
+                gitUsernamePassword(
+                    credentialsId: 'github-gitops',
+                    gitToolName: 'Default'
+                )
+            ]) {
+                sh '''
+                    set -e
+                    git push origin HEAD:${GITOPS_BRANCH}
+                '''
             }
         }
+    }
+}
 
         stage('Verify GitOps Update') {
             steps {
